@@ -21,6 +21,7 @@ namespace SupportTicketAPI.Controllers.AuthController
         public static void MapAuthEndpoints(this RouteGroupBuilder app)
         {
             app.MapGet("/login", Login);
+            app.MapPost("/register", Register);
         }
 
         /// <summary>
@@ -45,11 +46,9 @@ namespace SupportTicketAPI.Controllers.AuthController
             var passwordHashHandler = new PasswordHasher();
 
             var user = await db.User.FirstOrDefaultAsync(item => item.username == loginCredentials.username);
-
             if (user is null) return Results.NotFound("User not found");
 
             var passwordValid = passwordHashHandler.VerifyPassword(loginCredentials.password, user.password);
-
             if (!passwordValid) return Results.Unauthorized();
 
             var tokenHandler = new JwtSecurityTokenHandler();
@@ -69,6 +68,41 @@ namespace SupportTicketAPI.Controllers.AuthController
 
             var token = tokenHandler.CreateToken(tokenDescription);
             return Results.Ok(tokenHandler.WriteToken(token));
+        }
+
+        /// <summary>
+        /// Registers a new user in the database.
+        /// </summary>
+        /// <param name="registerCredentials">
+        /// The registration credentials as an object. Fields: username, email, password.
+        /// </param>
+        /// <param name="db">
+        /// Database from dependency injection.
+        /// </param>
+        /// <returns>
+        /// The created user if successful, otherwise a 409 conflict response if the user already exists.
+        /// </returns>
+        public static async Task<IResult> Register([FromBody] User registerCredentials, AppDbContext db)
+        {
+            var passwordHashHandler = new PasswordHasher();
+
+            var userExists = await db.User.AnyAsync(item => item.username == registerCredentials.username || item.email == registerCredentials.email);
+            if (userExists) return Results.Conflict("User already exists");
+
+            var hashedPassword = passwordHashHandler.HashPassword(registerCredentials.password);
+
+            var userEntity = new User(
+                id: Guid.NewGuid(),
+                username: registerCredentials.username,
+                email: registerCredentials.email,
+                password: hashedPassword,
+                role: "User"
+            );
+
+            db.User.Add(userEntity);
+            await db.SaveChangesAsync();
+
+            return Results.Created($"/api/user/{userEntity.id}", userEntity);
         }
     }
 }

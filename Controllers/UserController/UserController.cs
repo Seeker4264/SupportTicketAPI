@@ -16,7 +16,7 @@ namespace SupportTicketAPI.Controllers.UserController
         public static void MapUserEndpoints(this RouteGroupBuilder app)
         {
             app.MapGet("/{id}", GetUser).RequireAuthorization();
-            app.MapPost("/", CreateUser);
+            app.MapPost("/", CreateUser).RequireAuthorization();
             app.MapPut("/{id}", UpdateUser).RequireAuthorization();
             app.MapDelete("/{id}", DeleteUser).RequireAuthorization();
 
@@ -68,6 +68,9 @@ namespace SupportTicketAPI.Controllers.UserController
         {
             var passwordHashHandler = new PasswordHasher();
             var passwordHash = passwordHashHandler.HashPassword(newUser.password);
+
+            var userExists = await db.User.AnyAsync(item => item.username == newUser.username || item.email == newUser.email);
+            if (userExists) return Results.Conflict("User already exists");
 
             var userEntity = new User(
                 id: Guid.NewGuid(),
